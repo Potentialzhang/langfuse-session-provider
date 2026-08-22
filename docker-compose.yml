@@ -1,0 +1,17 @@
+services:
+  langfuse-session-provider:
+    image: langfuse-session-provider:local
+    build:
+      context: .
+    restart: unless-stopped
+    env_file:
+      - ${CONFIG_DIR:-./runtime/config}/langfuse-session-provider.env
+    environment:
+      DATABASE_PATH: /data/provider.db
+    user: "${RUN_AS_UID:-10001}:${RUN_AS_GID:-10001}"
+    ports:
+      - "${HOST_PORT:-8080}:8080"
+    volumes:
+      # Host paths: configuration stays outside the image and data survives rebuilds/upgrades.
+      - ${CONFIG_DIR:-./runtime/config}:/config:ro
+      - ${DATA_DIR:-./runtime/data}:/data

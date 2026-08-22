@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Langfuse Session Provider</title>
+  <style>
+    body { max-width: 1024px; margin: 42px auto; padding: 0 20px; color: #1c2935; background: #f7fafc; font: 15px/1.55 system-ui, sans-serif; }
+    h1 { margin-bottom: 4px; } .hint { color: #657786; } .cards { display: flex; gap: 14px; margin: 24px 0; flex-wrap: wrap; }
+    .card, section { border: 1px solid #d8e1e8; border-radius: 10px; background: white; padding: 16px; } .card { min-width: 140px; }
+    .number { font-size: 28px; font-weight: 700; } button { padding: 8px 12px; border: 0; border-radius: 6px; color: white; background: #126e82; cursor: pointer; }
+    button.secondary { background: #506a78; } button:disabled { background: #9aaab4; cursor: wait; }
+    input { padding: 7px; border: 1px solid #b9c8d2; border-radius: 6px; } .download { white-space: nowrap; }
+    table { width: 100%; border-collapse: collapse; } th, td { padding: 9px; border-bottom: 1px solid #e5ebef; text-align: left; } code { background: #edf2f5; padding: 2px 4px; }
+    #status, .status { margin-left: 10px; } a { color: #126e82; } .job-status { font-weight: 600; } .queued { color: #8a6100; } .running { color: #126e82; } .succeeded { color: #237744; } .failed, .partial { color: #9b2630; }
+  </style>
+</head>
+<body>
+  <h1>Langfuse Session Provider</h1>
+  <p class="hint">只归档有明确 <code>user/human/end_user</code> 角色标识的用户输入；系统提示词、AI 输出与工具内容不会进入 Prompt 数据集。</p>
+  <div class="cards">
+    <div class="card">用户数<div class="number">{{ summary.users }}</div></div>
+    <div class="card">用户 Prompt<div class="number">{{ summary.prompts }}</div></div>
+    <div class="card">原始 Observation<div class="number">{{ summary.observations }}</div></div>
+    <div class="card">总 Token<div class="number">{{ summary.total_tokens }}</div></div>
+  </div>
+  <section>
+    <h2>同步</h2>
+    <p>默认同步最近一个周期；之后会从上次成功水位线回看一小段时间，以避免边界数据漏采。</p>
+    <button onclick="syncNow()">立即同步</button><span id="status"></span>
+  </section>
+  <section style="margin-top:18px">
+    <h2>最近同步</h2>
+    <table><thead><tr><th>状态</th><th>时间范围</th><th>Observation</th><th>用户 Prompt</th><th>完成时间</th></tr></thead>
+    <tbody>{% for run in summary.recent_runs %}<tr><td>{{ run.status }}</td><td>{{ run.from_time }} ~ {{ run.to_time }}</td><td>{{ run.fetched_count }}</td><td>{{ run.accepted_count }}</td><td>{{ run.finished_at or '-' }}</td></tr>{% endfor %}</tbody></table>
+  </section>
+  <section style="margin-top:18px">
+    <h2>按用户生成评估</h2>
+    <p>生成任务会先将该用户与时间范围的结构化输入冻结到共享物理盘；本机 Codex Worker 会按队列逐人调用 <code>vibecoding-assessor</code>。压缩包仍可用于本地留档。</p>
+    <p><label>开始（北京时间） <input id="from" type="datetime-local"></label> <label>结束（北京时间） <input id="to" type="datetime-local"></label> <button class="secondary" onclick="applyQuickRange('week')">近一周</button> <button class="secondary" onclick="applyQuickRange('month')">近一个月</button> <button class="secondary" onclick="applyQuickRange('quarter')">近一个季度</button> <button class="secondary" onclick="applyQuickRange('year')">今年以来</button> <button onclick="loadUsers()">筛选</button> <button class="secondary" id="batchButton" onclick="queueSelected()">生成选中用户报告</button><span id="assessmentStatus" class="status"></span></p>
+    <table><thead><tr><th><input id="selectAll" type="checkbox" onchange="toggleAll(this.checked)" aria-label="选择全部用户"></th><th>用户</th><th>Session</th><th>可信 Prompt</th><th>首次记录</th><th>最后记录</th><th>操作</th></tr></thead>
+    <tbody id="userRows"><tr><td colspan="7">加载中…</td></tr></tbody></table>
+  </section>
+  <section style="margin-top:18px">
+    <h2>评估队列与报告</h2>
+    <p class="hint">批量任务在后端拆成多个个人任务，由一台 Worker 串行执行。刷新间隔为 5 秒。</p>
+    <table><thead><tr><th>状态</th><th>用户</th><th>时间范围</th><th>创建时间</th><th>结果</th></tr></thead>
+    <tbody id="assessmentRows"><tr><td colspan="5">加载中…</td></tr></tbody></table>
+  </section>
+  <section style="margin-top:18px">
+    <h2>接口</h2>
+    <p><code>GET /api/v1/users</code> 查看用户；<code>GET /api/v1/users/&lt;user_id&gt;/export</code> 获取结构化数据；<code>GET /api/v1/users/&lt;user_id&gt;/download</code> 下载 ZIP 原始数据包。</p>
+  </section>
+  <script>
+    async function syncNow() {
+      const status = document.getElementById('status'); status.textContent = '同步中…';
+      const response = await fetch('/api/v1/sync', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-LSP-Action': 'sync'}, body: '{}'});
+      const body = await response.json(); status.textContent = response.ok ? `完成：${body.accepted_user_prompts} 条用户 Prompt` : `失败：${body.error || body.detail}`;
+      if (response.ok) setTimeout(() => location.reload(), 700);
+    }
+    function beijingWallNow() {
+      const parts = new Intl.DateTimeFormat('en-CA', {timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23'}).formatToParts(new Date());
+      const value = type => Number(parts.find(part => part.type === type).value);
+      // This Date deliberately stores Beijing wall-clock fields in UTC getters.
+      return new Date(Date.UTC(value('year'), value('month') - 1, value('day'), value('hour'), value('minute'), value('second')));
+    }
+    function formatWallForInput(date) {
+      const pad = value => String(value).padStart(2, '0');
+      return `${date.getUTCFullYear()}-${pad(date.getUTCMonth() + 1)}-${pad(date.getUTCDate())}T${pad(date.getUTCHours())}:${pad(date.getUTCMinutes())}`;
+    }
+    function applyQuickRange(range) {
+      const end = beijingWallNow(); const start = new Date(end.getTime());
+      if (range === 'week') start.setUTCDate(start.getUTCDate() - 7);
+      if (range === 'month') start.setUTCMonth(start.getUTCMonth() - 1);
+      if (range === 'quarter') start.setUTCMonth(start.getUTCMonth() - 3);
+      if (range === 'year') start.setTime(Date.UTC(end.getUTCFullYear(), 0, 1, 0, 0, 0));
+      document.getElementById('from').value = formatWallForInput(start);
+      document.getElementById('to').value = formatWallForInput(end);
+      loadUsers();
+    }
+    function beijingInputToIso(value) {
+      return new Date(value + ':00+08:00').toISOString();
+    }
+    function queryWindow() {
+      const params = new URLSearchParams();
+      for (const key of ['from', 'to']) {
+        const value = document.getElementById(key).value;
+        if (value) params.set(key, beijingInputToIso(value));
+      }
+      return params;
+    }
+    function setAssessmentStatus(message) { document.getElementById('assessmentStatus').textContent = message; }
+    function formatBeijing(value) {
+      if (!value) return '-';
+      const normalized = /(?:Z|[+-]\d\d:\d\d)$/.test(value) ? value : value.replace(' ', 'T') + 'Z';
+      const date = new Date(normalized);
+      if (Number.isNaN(date.getTime())) return value;
+      return new Intl.DateTimeFormat('zh-CN', {timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false}).format(date).replaceAll('/', '-');
+    }
+    function selectedUserIds() { return [...document.querySelectorAll('.user-select:checked')].map(input => input.value); }
+    function toggleAll(checked) { document.querySelectorAll('.user-select').forEach(input => { input.checked = checked; }); }
+    function jobStatusClass(status) { return ['queued', 'running', 'succeeded', 'failed', 'partial'].includes(status) ? status : ''; }
+    async function queueUsers(userIds) {
+      if (!userIds.length) { setAssessmentStatus('请先选择至少一位用户。'); return; }
+      const button = document.getElementById('batchButton'); button.disabled = true;
+      setAssessmentStatus(`正在创建 ${userIds.length} 个个人任务…`);
+      const params = queryWindow();
+      const body = {user_ids: userIds}; if (params.get('from')) body.from = params.get('from'); if (params.get('to')) body.to = params.get('to');
+      const endpoint = userIds.length === 1 ? '/api/v1/assessments' : '/api/v1/assessments/batch';
+      const payload = userIds.length === 1 ? {user_id: userIds[0], from: body.from, to: body.to} : body;
+      const response = await fetch(endpoint, {method: 'POST', headers: {'Content-Type': 'application/json', 'X-LSP-Action': 'assessment'}, body: JSON.stringify(payload)});
+      const result = await response.json(); button.disabled = false;
+      setAssessmentStatus(response.ok ? `已入队：${result.jobs.length} 位用户，等待 Codex Worker 执行。` : `创建失败：${result.error || '未知错误'}`);
+      if (response.ok) loadAssessmentJobs();
+    }
+    function queueSelected() { queueUsers(selectedUserIds()); }
+    async function queueUser(userId) { await queueUsers([userId]); }
+    async function retryJob(jobId) {
+      setAssessmentStatus('正在重新入队…');
+      const response = await fetch('/api/v1/assessments/' + encodeURIComponent(jobId) + '/retry', {method: 'POST', headers: {'X-LSP-Action': 'assessment'}});
+      const result = await response.json();
+      setAssessmentStatus(response.ok ? '任务已重新入队。' : `重试失败：${result.error || '未知错误'}`);
+      loadAssessmentJobs();
+    }
+    async function deleteQueuedJob(jobId) {
+      if (!confirm('删除后会一并删除该任务冻结的分析输入，且不能恢复。确定删除吗？')) return;
+      setAssessmentStatus('正在删除排队任务…');
+      const response = await fetch('/api/v1/assessments/' + encodeURIComponent(jobId), {method: 'DELETE', headers: {'X-LSP-Action': 'assessment'}});
+      const result = await response.json();
+      setAssessmentStatus(response.ok ? '已删除排队任务。' : `删除失败：${result.error || '未知错误'}`);
+      loadAssessmentJobs();
+    }
+    async function loadUsers() {
+      const params = queryWindow();
+      const rows = document.getElementById('userRows'); rows.innerHTML = '<tr><td colspan="7">加载中…</td></tr>';
+      const response = await fetch('/api/v1/users?' + params.toString());
+      const users = await response.json();
+      if (!response.ok) { rows.innerHTML = '<tr><td colspan="7">读取失败</td></tr>'; return; }
+      rows.innerHTML = '';
+      document.getElementById('selectAll').checked = false;
+      if (!users.length) { rows.innerHTML = '<tr><td colspan="7">当前范围内没有已归属用户的数据</td></tr>'; return; }
+      for (const user of users) {
+        const tr = document.createElement('tr');
+        const select = document.createElement('input'); select.type = 'checkbox'; select.className = 'user-select'; select.value = user.user_id;
+        const selectCell = document.createElement('td'); selectCell.appendChild(select); tr.appendChild(selectCell);
+        for (const value of [user.user_id, user.session_count, user.prompt_count, user.first_seen_at || '-', user.last_seen_at || '-']) {
+          const td = document.createElement('td'); td.textContent = value; tr.appendChild(td);
+        }
+        const action = document.createElement('td');
+        const link = document.createElement('a'); link.className = 'download'; link.textContent = '下载 ZIP';
+        const downloadParams = new URLSearchParams(params); link.href = '/api/v1/users/' + encodeURIComponent(user.user_id) + '/download?' + downloadParams.toString();
+        action.appendChild(link); action.appendChild(document.createTextNode(' · '));
+        const assess = document.createElement('a'); assess.href = '#'; assess.textContent = '生成报告'; assess.onclick = event => { event.preventDefault(); queueUser(user.user_id); };
+        action.appendChild(assess); tr.appendChild(action); rows.appendChild(tr);
+      }
+    }
+    async function loadAssessmentJobs() {
+      const rows = document.getElementById('assessmentRows');
+      const response = await fetch('/api/v1/assessments'); const jobs = await response.json();
+      if (!response.ok) { rows.innerHTML = '<tr><td colspan="5">读取失败</td></tr>'; return; }
+      rows.innerHTML = '';
+      if (!jobs.length) { rows.innerHTML = '<tr><td colspan="5">暂无评估任务</td></tr>'; return; }
+      for (const job of jobs) {
+        const tr = document.createElement('tr');
+        const status = document.createElement('td'); status.className = 'job-status ' + jobStatusClass(job.status); status.textContent = job.status; tr.appendChild(status);
+        for (const value of [job.user_id, `${job.from_time || '全部'} ~ ${job.to_time || '当前'}`, formatBeijing(job.created_at)]) {
+          const td = document.createElement('td'); td.textContent = value || '-'; tr.appendChild(td);
+        }
+        const result = document.createElement('td');
+        if (job.status === 'succeeded') {
+          const view = document.createElement('a'); view.href = '/api/v1/assessments/' + encodeURIComponent(job.job_id) + '/report'; view.target = '_blank'; view.rel = 'noopener'; view.textContent = '查看 HTML';
+          const markdown = document.createElement('a'); markdown.href = '/api/v1/assessments/' + encodeURIComponent(job.job_id) + '/report?format=md'; markdown.textContent = '下载 Markdown';
+          result.append(view, document.createTextNode(' · '), markdown);
+        } else if (job.status === 'failed') {
+          const error = document.createElement('span'); error.textContent = job.error || '执行失败'; error.title = error.textContent;
+          const retry = document.createElement('a'); retry.href = '#'; retry.textContent = '重新入队'; retry.onclick = event => { event.preventDefault(); retryJob(job.job_id); };
+          result.append(error, document.createTextNode(' · '), retry);
+        } else if (job.status === 'queued') {
+          result.textContent = '等待 Worker · ';
+          const remove = document.createElement('a'); remove.href = '#'; remove.textContent = '删除'; remove.onclick = event => { event.preventDefault(); deleteQueuedJob(job.job_id); };
+          result.appendChild(remove);
+        } else { result.textContent = '正在执行'; }
+        tr.appendChild(result); rows.appendChild(tr);
+      }
+    }
+    loadUsers();
+    loadAssessmentJobs();
+    setInterval(loadAssessmentJobs, 5000);
+  </script>
+</body>
+</html>
