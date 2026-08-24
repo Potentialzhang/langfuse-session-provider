@@ -225,6 +225,13 @@ def main() -> int:
         )
         if recovered:
             print(f"Recovered {recovered} interrupted assessment job(s) as failed.", flush=True)
+        status_counts = database.assessment_job_status_counts()
+        status_text = ", ".join(f"{status}={count}" for status, count in sorted(status_counts.items())) or "no jobs"
+        print(
+            f"[{worker_id}] ready; database={settings.database_path}; jobs={settings.assessment_jobs_path}; "
+            f"queue snapshot: {status_text}. Waiting for queued assessments…",
+            flush=True,
+        )
         while True:
             job = database.claim_next_assessment_job(worker_id)
             if job:

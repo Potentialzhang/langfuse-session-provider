@@ -596,7 +596,15 @@ class Database:
                 rows = conn.execute(
                     "SELECT * FROM assessment_jobs ORDER BY created_at DESC, job_id DESC LIMIT ?", (limit,)
                 ).fetchall()
-        return [dict(row) for row in rows]
+            return [dict(row) for row in rows]
+
+    def assessment_job_status_counts(self) -> dict[str, int]:
+        """Return a compact, non-sensitive queue snapshot for Worker startup logs."""
+        with self.connection() as conn:
+            rows = conn.execute(
+                "SELECT status, COUNT(*) AS count FROM assessment_jobs GROUP BY status ORDER BY status"
+            ).fetchall()
+        return {str(row["status"]): int(row["count"]) for row in rows}
 
     def get_assessment_job(self, job_id: str) -> dict[str, Any] | None:
         with self.connection() as conn:

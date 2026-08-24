@@ -119,6 +119,19 @@ DATA_DIR=/mnt/ai-data/langfuse-provider \
 
 `CODEX_EXEC_EXTRA_ARGS` 仅用于运维预先配置的固定参数，不能从网页传入。
 
+### 后台运行 Worker
+
+测试环境或单机部署可使用后台管理脚本；它会在共享数据目录写入 PID 和日志，不会读取或输出 Langfuse / 平台凭据：
+
+```bash
+./scripts/codex-worker-background.sh start
+./scripts/codex-worker-background.sh status
+./scripts/codex-worker-background.sh logs
+./scripts/codex-worker-background.sh stop
+```
+
+若 Docker 使用了自定义 `DATA_DIR`，在同一份 `runtime/config/langfuse-session-provider.env` 中设置 `WORKER_DATABASE_PATH` 与 `WORKER_JOBS_PATH` 为宿主机绝对路径，或在启动命令前设置 `DATA_DIR`。不要把容器内 `/data/...` 填给 Worker。该脚本可跨 SSH 退出持续运行，但不会在主机重启后自动恢复；正式生产环境建议使用 systemd 以获得开机自启和自动重启。
+
 ## API
 
 所有接口均要求 HTTP Basic Auth，或请求头 `X-API-Key: <APP_API_TOKEN>`。

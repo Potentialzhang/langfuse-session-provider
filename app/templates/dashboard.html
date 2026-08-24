@@ -3,189 +3,46 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Langfuse Session Provider</title>
+  <meta name="theme-color" content="#102a43">
+  <title>Session Intelligence · Langfuse</title>
   <style>
-    body { max-width: 1024px; margin: 42px auto; padding: 0 20px; color: #1c2935; background: #f7fafc; font: 15px/1.55 system-ui, sans-serif; }
-    h1 { margin-bottom: 4px; } .hint { color: #657786; } .cards { display: flex; gap: 14px; margin: 24px 0; flex-wrap: wrap; }
-    .card, section { border: 1px solid #d8e1e8; border-radius: 10px; background: white; padding: 16px; } .card { min-width: 140px; }
-    .number { font-size: 28px; font-weight: 700; } button { padding: 8px 12px; border: 0; border-radius: 6px; color: white; background: #126e82; cursor: pointer; }
-    button.secondary { background: #506a78; } button:disabled { background: #9aaab4; cursor: wait; }
-    input { padding: 7px; border: 1px solid #b9c8d2; border-radius: 6px; } .download { white-space: nowrap; }
-    table { width: 100%; border-collapse: collapse; } th, td { padding: 9px; border-bottom: 1px solid #e5ebef; text-align: left; } code { background: #edf2f5; padding: 2px 4px; }
-    #status, .status { margin-left: 10px; } a { color: #126e82; } .job-status { font-weight: 600; } .queued { color: #8a6100; } .running { color: #126e82; } .succeeded { color: #237744; } .failed, .partial { color: #9b2630; }
+    :root{--ink:#102a43;--ink-soft:#486581;--muted:#7b8da3;--line:#d9e2ec;--canvas:#f3f7fa;--panel:#fff;--teal:#0f9d8a;--teal-dark:#087d6d;--teal-soft:#e2f5f1;--blue-soft:#e7f0fa;--amber:#986409;--amber-soft:#fff5df;--red:#c53030;--red-soft:#fff0f0;--green:#16803c;--green-soft:#e8f7ed;--shadow:0 12px 32px rgba(16,42,67,.08);--radius:16px}*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;min-width:320px;color:var(--ink);background:var(--canvas);font:14px/1.55 Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}button,input{font:inherit}button{border:0;cursor:pointer}a{color:var(--teal-dark);text-decoration:none;font-weight:650}a:hover{color:var(--teal);text-decoration:underline}code{padding:2px 5px;border-radius:5px;color:#314e69;background:#edf3f7;font:.88em ui-monospace,SFMono-Regular,Menlo,monospace}.app-shell{width:min(1440px,calc(100% - 40px));margin:0 auto}.topbar{min-height:70px;display:flex;align-items:center;justify-content:space-between;gap:24px}.brand{display:flex;align-items:center;gap:12px;color:var(--ink);text-decoration:none}.brand:hover{color:var(--ink);text-decoration:none}.brand-mark{width:36px;height:36px;display:grid;place-items:center;border-radius:11px;color:#fff;background:linear-gradient(135deg,#0d9488,#1769aa);box-shadow:0 7px 16px rgba(15,157,138,.27)}.brand-mark svg{width:22px;height:22px}.brand-name{font-size:16px;font-weight:780;letter-spacing:-.2px}.brand-name small{display:block;margin-top:-2px;color:var(--muted);font-size:10px;font-weight:700;letter-spacing:.1em;text-transform:uppercase}.topbar-meta{display:flex;align-items:center;gap:9px;color:var(--ink-soft);font-size:12px}.live-dot{width:8px;height:8px;border-radius:50%;background:#22a45d;box-shadow:0 0 0 4px #def5e7}.hero{position:relative;overflow:hidden;margin-bottom:22px;padding:32px 36px;border-radius:22px;color:#eff8ff;background:linear-gradient(118deg,#102a43 0%,#173e62 55%,#14566b 100%);box-shadow:0 16px 38px rgba(16,42,67,.19)}.hero:after{content:"";position:absolute;right:-115px;top:-150px;width:430px;height:430px;border:54px solid rgba(123,224,210,.12);border-radius:50%}.hero:before{content:"";position:absolute;right:145px;bottom:-180px;width:300px;height:300px;border:42px solid rgba(108,184,242,.11);border-radius:50%}.hero-copy{position:relative;z-index:1;max-width:740px}.eyebrow{display:inline-flex;align-items:center;gap:7px;margin-bottom:10px;color:#a7f3e6;font-size:11px;font-weight:780;letter-spacing:.11em;text-transform:uppercase}.eyebrow:before{content:"";width:18px;height:1px;background:currentColor}h1,h2,h3,p{margin-top:0}h1{margin-bottom:8px;font-size:clamp(25px,3vw,35px);line-height:1.2;letter-spacing:-.7px}.hero p{max-width:660px;margin-bottom:0;color:#c8dae9;font-size:15px}.hero code{color:#d2fbf2;background:rgba(4,33,52,.35)}.metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin:0 0 24px}.metric{min-height:125px;padding:19px;border:1px solid rgba(217,226,236,.9);border-radius:var(--radius);background:var(--panel);box-shadow:0 3px 12px rgba(16,42,67,.035)}.metric-top{display:flex;align-items:center;justify-content:space-between;gap:8px;color:var(--ink-soft);font-size:12px;font-weight:700}.metric-icon{width:30px;height:30px;display:grid;place-items:center;border-radius:9px;color:var(--teal-dark);background:var(--teal-soft)}.metric:nth-child(2) .metric-icon{color:#27699b;background:var(--blue-soft)}.metric:nth-child(3) .metric-icon{color:#8a5c14;background:var(--amber-soft)}.metric:nth-child(4) .metric-icon{color:#7b4b9b;background:#f1eafa}.metric-icon svg{width:16px;height:16px}.metric-value{margin-top:13px;color:var(--ink);font-size:28px;font-weight:790;letter-spacing:-.7px;line-height:1}.metric-note{margin-top:7px;color:var(--muted);font-size:11px}.workspace{display:grid;grid-template-columns:minmax(0,1.54fr) minmax(340px,.86fr);gap:20px;align-items:start}.stack{display:grid;gap:20px}.panel{overflow:hidden;border:1px solid rgba(217,226,236,.96);border-radius:var(--radius);background:var(--panel);box-shadow:var(--shadow)}.panel-head{display:flex;align-items:flex-start;justify-content:space-between;gap:18px;padding:22px 24px 18px;border-bottom:1px solid #edf2f5}.panel-kicker{margin-bottom:3px;color:var(--teal-dark);font-size:11px;font-weight:800;letter-spacing:.09em;text-transform:uppercase}h2{margin-bottom:3px;font-size:18px;line-height:1.3;letter-spacing:-.25px}.panel-description{margin:0;color:var(--ink-soft);font-size:12px}.panel-body{padding:20px 24px 24px}.sync-panel{background:linear-gradient(145deg,#fff 55%,#effaf8)}.sync-icon{width:38px;height:38px;flex:0 0 auto;display:grid;place-items:center;border-radius:12px;color:#fff;background:var(--teal);box-shadow:0 7px 15px rgba(15,157,138,.24)}.sync-icon svg{width:19px;height:19px}.sync-copy{margin:0 0 16px;color:var(--ink-soft);font-size:13px}.button-row{display:flex;align-items:center;gap:11px;flex-wrap:wrap}.btn{min-height:38px;display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:8px 13px;border-radius:9px;color:#fff;background:var(--teal);box-shadow:0 5px 11px rgba(15,157,138,.17);font-size:13px;font-weight:730;transition:transform .16s ease,background .16s ease,box-shadow .16s ease}.btn:hover{background:var(--teal-dark);box-shadow:0 7px 16px rgba(15,157,138,.24);transform:translateY(-1px)}.btn:disabled{cursor:wait;color:#78909e;background:#dce6ea;box-shadow:none;transform:none}.btn.secondary{color:#38556f;background:#edf3f6;box-shadow:none}.btn.secondary:hover{color:var(--ink);background:#dde9ed}.btn.compact{min-height:34px;padding:6px 10px;font-size:12px}.inline-status{min-height:19px;color:var(--ink-soft);font-size:12px}.sync-history{max-height:336px;overflow:auto}.filter-area{padding:18px 24px;border-bottom:1px solid #edf2f5;background:#fbfdfe}.filters{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap}.field{display:grid;gap:6px}.field label{color:var(--ink-soft);font-size:11px;font-weight:750}input[type=datetime-local]{height:36px;min-width:185px;padding:0 9px;border:1px solid #cad8e2;border-radius:8px;color:var(--ink);outline:none;background:#fff;font-size:12px}input[type=datetime-local]:focus{border-color:var(--teal);box-shadow:0 0 0 3px rgba(15,157,138,.12)}.quick-ranges{display:flex;align-items:center;gap:5px;flex-wrap:wrap;padding-bottom:1px}.quick-ranges span{margin-right:2px;color:var(--muted);font-size:11px;font-weight:700}.quick-btn{padding:5px 8px;border:1px solid #d9e4e9;border-radius:7px;color:#527088;background:#fff;font-size:11px;font-weight:700}.quick-btn:hover{border-color:#9fd2c9;color:var(--teal-dark);background:var(--teal-soft)}.assessment-actions{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:14px 24px;border-bottom:1px solid #edf2f5}.selection-hint{color:var(--ink-soft);font-size:12px}.table-wrap{width:100%;overflow-x:auto}table{width:100%;border-collapse:collapse;white-space:nowrap}th{padding:11px 14px;border-bottom:1px solid #dfe8ee;color:#637e93;background:#f8fafb;font-size:11px;font-weight:780;letter-spacing:.035em;text-align:left;text-transform:uppercase}td{padding:13px 14px;border-bottom:1px solid #edf2f5;color:#35536d;font-size:12px;vertical-align:middle}tbody tr{transition:background .15s ease}tbody tr:hover{background:#f7fbfc}tbody tr:last-child td{border-bottom:0}td.user-id{max-width:260px;overflow:hidden;color:var(--ink);font-weight:700;text-overflow:ellipsis}td.actions{min-width:142px}input[type=checkbox]{width:15px;height:15px;accent-color:var(--teal);cursor:pointer;vertical-align:middle}.status-pill{display:inline-flex;align-items:center;gap:6px;min-width:66px;padding:4px 8px;border-radius:999px;font-size:11px;font-weight:760}.status-pill:before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}.queued{color:var(--amber);background:var(--amber-soft)}.running{color:#167087;background:#e1f4f8}.succeeded{color:var(--green);background:var(--green-soft)}.failed,.partial{color:var(--red);background:var(--red-soft)}.empty-state{padding:32px 18px!important;color:var(--muted);text-align:center}.job-result{max-width:280px;overflow:hidden;color:var(--ink-soft);text-overflow:ellipsis}.info-list{display:grid;gap:13px}.info-item{display:grid;grid-template-columns:30px 1fr;gap:10px;align-items:start}.info-icon{width:28px;height:28px;display:grid;place-items:center;border-radius:8px;color:var(--teal-dark);background:var(--teal-soft);font-size:13px;font-weight:800}.info-item strong{display:block;margin-bottom:1px;color:var(--ink);font-size:12px}.info-item p{margin:0;color:var(--ink-soft);font-size:11px}.help-foot{margin:18px -24px -24px;padding:14px 24px;border-top:1px solid #edf2f5;color:var(--muted);background:#fbfdfe;font-size:11px}.toast{position:fixed;right:22px;bottom:22px;z-index:10;max-width:min(390px,calc(100vw - 44px));padding:11px 14px;border:1px solid #cfe4df;border-radius:10px;color:#145c51;background:#f0faf7;box-shadow:0 13px 30px rgba(16,42,67,.16);font-size:12px;opacity:0;pointer-events:none;transform:translateY(9px);transition:opacity .2s ease,transform .2s ease}.toast.visible{opacity:1;transform:translateY(0)}.toast.error{border-color:#f0cccc;color:#9d2e2e;background:#fff5f5}@media(max-width:1040px){.workspace{grid-template-columns:1fr}.sync-history{max-height:none}}@media(max-width:700px){.app-shell{width:min(100% - 24px,1440px)}.topbar{min-height:60px}.topbar-meta{display:none}.hero{padding:26px 22px;border-radius:17px}.metrics{grid-template-columns:repeat(2,1fr);gap:10px}.metric{min-height:107px;padding:14px}.metric-value{font-size:23px}.panel-head,.panel-body,.filter-area,.assessment-actions{padding-left:16px;padding-right:16px}.panel-head{padding-top:18px;padding-bottom:15px}.filters{align-items:stretch}.field{width:100%}input[type=datetime-local]{width:100%}.quick-ranges{padding:3px 0}.assessment-actions{align-items:flex-start;flex-direction:column}.assessment-actions .btn{width:100%}th,td{padding-left:11px;padding-right:11px}}
   </style>
 </head>
 <body>
-  <h1>Langfuse Session Provider</h1>
-  <p class="hint">只归档有明确 <code>user/human/end_user</code> 角色标识的用户输入；系统提示词、AI 输出与工具内容不会进入 Prompt 数据集。</p>
-  <div class="cards">
-    <div class="card">用户数<div class="number">{{ summary.users }}</div></div>
-    <div class="card">用户 Prompt<div class="number">{{ summary.prompts }}</div></div>
-    <div class="card">原始 Observation<div class="number">{{ summary.observations }}</div></div>
-    <div class="card">总 Token<div class="number">{{ summary.total_tokens }}</div></div>
-  </div>
-  <section>
-    <h2>同步</h2>
-    <p>默认同步最近一个周期；之后会从上次成功水位线回看一小段时间，以避免边界数据漏采。</p>
-    <button onclick="syncNow()">立即同步</button><span id="status"></span>
-  </section>
-  <section style="margin-top:18px">
-    <h2>最近同步</h2>
-    <table><thead><tr><th>状态</th><th>时间范围</th><th>Observation</th><th>用户 Prompt</th><th>完成时间</th></tr></thead>
-    <tbody>{% for run in summary.recent_runs %}<tr><td>{{ run.status }}</td><td>{{ run.from_time }} ~ {{ run.to_time }}</td><td>{{ run.fetched_count }}</td><td>{{ run.accepted_count }}</td><td>{{ run.finished_at or '-' }}</td></tr>{% endfor %}</tbody></table>
-  </section>
-  <section style="margin-top:18px">
-    <h2>按用户生成评估</h2>
-    <p>生成任务会先将该用户与时间范围的结构化输入冻结到共享物理盘；本机 Codex Worker 会按队列逐人调用 <code>vibecoding-assessor</code>。压缩包仍可用于本地留档。</p>
-    <p><label>开始（北京时间） <input id="from" type="datetime-local"></label> <label>结束（北京时间） <input id="to" type="datetime-local"></label> <button class="secondary" onclick="applyQuickRange('week')">近一周</button> <button class="secondary" onclick="applyQuickRange('month')">近一个月</button> <button class="secondary" onclick="applyQuickRange('quarter')">近一个季度</button> <button class="secondary" onclick="applyQuickRange('year')">今年以来</button> <button onclick="loadUsers()">筛选</button> <button class="secondary" id="batchButton" onclick="queueSelected()">生成选中用户报告</button><span id="assessmentStatus" class="status"></span></p>
-    <table><thead><tr><th><input id="selectAll" type="checkbox" onchange="toggleAll(this.checked)" aria-label="选择全部用户"></th><th>用户</th><th>Session</th><th>可信 Prompt</th><th>首次记录</th><th>最后记录</th><th>操作</th></tr></thead>
-    <tbody id="userRows"><tr><td colspan="7">加载中…</td></tr></tbody></table>
-  </section>
-  <section style="margin-top:18px">
-    <h2>评估队列与报告</h2>
-    <p class="hint">批量任务在后端拆成多个个人任务，由一台 Worker 串行执行。刷新间隔为 5 秒。</p>
-    <table><thead><tr><th>状态</th><th>用户</th><th>时间范围</th><th>创建时间</th><th>结果</th></tr></thead>
-    <tbody id="assessmentRows"><tr><td colspan="5">加载中…</td></tr></tbody></table>
-  </section>
-  <section style="margin-top:18px">
-    <h2>接口</h2>
-    <p><code>GET /api/v1/users</code> 查看用户；<code>GET /api/v1/users/&lt;user_id&gt;/export</code> 获取结构化数据；<code>GET /api/v1/users/&lt;user_id&gt;/download</code> 下载 ZIP 原始数据包。</p>
-  </section>
+  <main class="app-shell">
+    <header class="topbar"><a class="brand" href="/" aria-label="Session Intelligence 首页"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 7.5 12 3l7 4.5v9L12 21l-7-4.5v-9Z" stroke="currentColor" stroke-width="1.8"/><path d="m8.5 11 2.2 2.2L15.8 8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="brand-name">Session Intelligence<small>Langfuse · Vibe Coding</small></span></a><div class="topbar-meta"><span class="live-dot"></span><span>数据服务在线</span></div></header>
+    <section class="hero"><div class="hero-copy"><div class="eyebrow">AI 协作数据控制台</div><h1>把真实会话，沉淀为可行动的工程洞察。</h1><p>安全归档角色明确的用户输入，按个人汇总 Session、Prompt 与 Token 数据，并通过 <code>vibecoding-assessor</code> 生成个人 AI 协作评估。</p></div></section>
+    <section class="metrics" aria-label="数据总览">
+      <article class="metric"><div class="metric-top"><span>已归属用户</span><span class="metric-icon"><svg viewBox="0 0 24 24" fill="none"><path d="M16 20v-1.7a3.4 3.4 0 0 0-3.4-3.3H7.4A3.4 3.4 0 0 0 4 18.3V20M10 11.5A3.5 3.5 0 1 0 10 4.5a3.5 3.5 0 0 0 0 7ZM17 8a3 3 0 0 1 0 5.8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span></div><div class="metric-value">{{ summary.users }}</div><div class="metric-note">按 Langfuse userId 归类</div></article>
+      <article class="metric"><div class="metric-top"><span>可信 Prompt</span><span class="metric-icon"><svg viewBox="0 0 24 24" fill="none"><path d="M7 8h10M7 12h7m-8 8 3-3h9a3 3 0 0 0 3-3V6a3 3 0 0 0-3 3v11a3 3 0 0 0 3 3Z" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span></div><div class="metric-value">{{ summary.prompts }}</div><div class="metric-note">仅保留用户角色输入</div></article>
+      <article class="metric"><div class="metric-top"><span>原始 Observation</span><span class="metric-icon"><svg viewBox="0 0 24 24" fill="none"><path d="M12 3v18m-6-5.5 6 3.5 6-3.5M6 8.5 12 12l6-3.5M6 8.5 12 5l6 3.5v7L12 19l-6-3.5v-7Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg></span></div><div class="metric-value">{{ summary.observations }}</div><div class="metric-note">保留链路与过程基线</div></article>
+      <article class="metric"><div class="metric-top"><span>累计 Token</span><span class="metric-icon"><svg viewBox="0 0 24 24" fill="none"><path d="M5 20V10m7 10V4m7 16v-7" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M3.5 20.5h17" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></span></div><div class="metric-value">{{ summary.total_tokens }}</div><div class="metric-note">使用强度背景指标</div></article>
+    </section>
+    <div class="workspace"><div class="stack">
+      <section class="panel"><header class="panel-head"><div><div class="panel-kicker">Assessment workspace</div><h2>按用户生成评估</h2><p class="panel-description">选择统计范围和人员后，后台会冻结输入并由 Codex Worker 逐人生成报告。</p></div></header><div class="filter-area"><div class="filters"><div class="field"><label for="from">开始时间 · 北京时间</label><input id="from" type="datetime-local"></div><div class="field"><label for="to">结束时间 · 北京时间</label><input id="to" type="datetime-local"></div><div class="quick-ranges" aria-label="快捷时间范围"><span>快捷范围</span><button class="quick-btn" onclick="applyQuickRange('week')">近一周</button><button class="quick-btn" onclick="applyQuickRange('month')">近一月</button><button class="quick-btn" onclick="applyQuickRange('quarter')">近一季度</button><button class="quick-btn" onclick="applyQuickRange('year')">今年以来</button></div><button class="btn secondary compact" onclick="loadUsers()">应用筛选</button></div></div><div class="assessment-actions"><span class="selection-hint" id="selectionHint">从下方选择用户，可一次创建多个个人评估任务。</span><div class="button-row"><span id="assessmentStatus" class="inline-status" aria-live="polite"></span><button class="btn" id="batchButton" onclick="queueSelected()">生成选中用户报告</button></div></div><div class="table-wrap"><table><thead><tr><th><input id="selectAll" type="checkbox" onchange="toggleAll(this.checked)" aria-label="选择全部用户"></th><th>用户</th><th>Session</th><th>可信 Prompt</th><th>首次记录</th><th>最后记录</th><th>操作</th></tr></thead><tbody id="userRows"><tr><td class="empty-state" colspan="7">正在加载用户数据…</td></tr></tbody></table></div></section>
+      <section class="panel"><header class="panel-head"><div><div class="panel-kicker">Assessment queue</div><h2>评估队列与报告</h2><p class="panel-description">队列每 5 秒刷新一次。批量请求会拆分为按个人串行执行的独立任务。</p></div><span class="status-pill running">自动刷新</span></header><div class="table-wrap"><table><thead><tr><th>状态</th><th>用户</th><th>评估范围</th><th>创建时间（北京）</th><th>结果</th></tr></thead><tbody id="assessmentRows"><tr><td class="empty-state" colspan="5">正在读取任务队列…</td></tr></tbody></table></div></section>
+    </div><aside class="stack">
+      <section class="panel sync-panel"><header class="panel-head"><div><div class="panel-kicker">Data ingestion</div><h2>同步 Langfuse 数据</h2></div><span class="sync-icon"><svg viewBox="0 0 24 24" fill="none"><path d="M20 11a8 8 0 0 0-14.9-4M4 4v4h4m-4 5a8 8 0 0 0 14.9 4M20 20v-4h-4" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg></span></header><div class="panel-body"><p class="sync-copy">按上次成功水位线增量拉取，并保留回看窗口，减少边界数据遗漏。</p><div class="button-row"><button class="btn" id="syncButton" onclick="syncNow()">立即同步</button><span id="status" class="inline-status" aria-live="polite"></span></div></div></section>
+      <section class="panel"><header class="panel-head"><div><div class="panel-kicker">Sync history</div><h2>最近同步</h2><p class="panel-description">最近的数据拉取执行记录</p></div></header><div class="sync-history table-wrap"><table><thead><tr><th>状态</th><th>完成时间</th><th>Observation</th><th>Prompt</th></tr></thead><tbody>{% for run in summary.recent_runs %}<tr><td><span class="status-pill {{ run.status }}">{{ run.status }}</span></td><td title="{{ run.from_time }} ~ {{ run.to_time }}">{{ run.finished_at or '-' }}</td><td>{{ run.fetched_count }}</td><td>{{ run.accepted_count }}</td></tr>{% else %}<tr><td class="empty-state" colspan="4">暂无同步记录</td></tr>{% endfor %}</tbody></table></div></section>
+      <section class="panel"><header class="panel-head"><div><div class="panel-kicker">Data boundary</div><h2>数据与评估口径</h2></div></header><div class="panel-body"><div class="info-list"><div class="info-item"><span class="info-icon">01</span><div><strong>可信 Prompt 边界</strong><p>仅采集明确标记为 <code>user / human / end_user</code> 的输入，不将 System、AI 输出和工具内容作为 Prompt 证据。</p></div></div><div class="info-item"><span class="info-icon">02</span><div><strong>可下载原始归档</strong><p>每位用户可下载周期内的压缩数据包，便于在本地保管或复核评估输入。</p></div></div><div class="info-item"><span class="info-icon">03</span><div><strong>报告异步生成</strong><p>报告由宿主机 Codex Worker 处理。等待状态表示任务已冻结入队，等待 Worker 领取。</p></div></div></div><div class="help-foot">接口可供自动化集成：<code>GET /api/v1/users</code> · <code>GET /api/v1/users/&lt;user_id&gt;/export</code></div></div></section>
+    </aside></div>
+  </main><div class="toast" id="toast" role="status" aria-live="polite"></div>
   <script>
-    async function syncNow() {
-      const status = document.getElementById('status'); status.textContent = '同步中…';
-      const response = await fetch('/api/v1/sync', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-LSP-Action': 'sync'}, body: '{}'});
-      const body = await response.json(); status.textContent = response.ok ? `完成：${body.accepted_user_prompts} 条用户 Prompt` : `失败：${body.error || body.detail}`;
-      if (response.ok) setTimeout(() => location.reload(), 700);
-    }
-    function beijingWallNow() {
-      const parts = new Intl.DateTimeFormat('en-CA', {timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23'}).formatToParts(new Date());
-      const value = type => Number(parts.find(part => part.type === type).value);
-      // This Date deliberately stores Beijing wall-clock fields in UTC getters.
-      return new Date(Date.UTC(value('year'), value('month') - 1, value('day'), value('hour'), value('minute'), value('second')));
-    }
-    function formatWallForInput(date) {
-      const pad = value => String(value).padStart(2, '0');
-      return `${date.getUTCFullYear()}-${pad(date.getUTCMonth() + 1)}-${pad(date.getUTCDate())}T${pad(date.getUTCHours())}:${pad(date.getUTCMinutes())}`;
-    }
-    function applyQuickRange(range) {
-      const end = beijingWallNow(); const start = new Date(end.getTime());
-      if (range === 'week') start.setUTCDate(start.getUTCDate() - 7);
-      if (range === 'month') start.setUTCMonth(start.getUTCMonth() - 1);
-      if (range === 'quarter') start.setUTCMonth(start.getUTCMonth() - 3);
-      if (range === 'year') start.setTime(Date.UTC(end.getUTCFullYear(), 0, 1, 0, 0, 0));
-      document.getElementById('from').value = formatWallForInput(start);
-      document.getElementById('to').value = formatWallForInput(end);
-      loadUsers();
-    }
-    function beijingInputToIso(value) {
-      return new Date(value + ':00+08:00').toISOString();
-    }
-    function queryWindow() {
-      const params = new URLSearchParams();
-      for (const key of ['from', 'to']) {
-        const value = document.getElementById(key).value;
-        if (value) params.set(key, beijingInputToIso(value));
-      }
-      return params;
-    }
-    function setAssessmentStatus(message) { document.getElementById('assessmentStatus').textContent = message; }
-    function formatBeijing(value) {
-      if (!value) return '-';
-      const normalized = /(?:Z|[+-]\d\d:\d\d)$/.test(value) ? value : value.replace(' ', 'T') + 'Z';
-      const date = new Date(normalized);
-      if (Number.isNaN(date.getTime())) return value;
-      return new Intl.DateTimeFormat('zh-CN', {timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false}).format(date).replaceAll('/', '-');
-    }
-    function selectedUserIds() { return [...document.querySelectorAll('.user-select:checked')].map(input => input.value); }
-    function toggleAll(checked) { document.querySelectorAll('.user-select').forEach(input => { input.checked = checked; }); }
-    function jobStatusClass(status) { return ['queued', 'running', 'succeeded', 'failed', 'partial'].includes(status) ? status : ''; }
-    async function queueUsers(userIds) {
-      if (!userIds.length) { setAssessmentStatus('请先选择至少一位用户。'); return; }
-      const button = document.getElementById('batchButton'); button.disabled = true;
-      setAssessmentStatus(`正在创建 ${userIds.length} 个个人任务…`);
-      const params = queryWindow();
-      const body = {user_ids: userIds}; if (params.get('from')) body.from = params.get('from'); if (params.get('to')) body.to = params.get('to');
-      const endpoint = userIds.length === 1 ? '/api/v1/assessments' : '/api/v1/assessments/batch';
-      const payload = userIds.length === 1 ? {user_id: userIds[0], from: body.from, to: body.to} : body;
-      const response = await fetch(endpoint, {method: 'POST', headers: {'Content-Type': 'application/json', 'X-LSP-Action': 'assessment'}, body: JSON.stringify(payload)});
-      const result = await response.json(); button.disabled = false;
-      setAssessmentStatus(response.ok ? `已入队：${result.jobs.length} 位用户，等待 Codex Worker 执行。` : `创建失败：${result.error || '未知错误'}`);
-      if (response.ok) loadAssessmentJobs();
-    }
-    function queueSelected() { queueUsers(selectedUserIds()); }
-    async function queueUser(userId) { await queueUsers([userId]); }
-    async function retryJob(jobId) {
-      setAssessmentStatus('正在重新入队…');
-      const response = await fetch('/api/v1/assessments/' + encodeURIComponent(jobId) + '/retry', {method: 'POST', headers: {'X-LSP-Action': 'assessment'}});
-      const result = await response.json();
-      setAssessmentStatus(response.ok ? '任务已重新入队。' : `重试失败：${result.error || '未知错误'}`);
-      loadAssessmentJobs();
-    }
-    async function deleteQueuedJob(jobId) {
-      if (!confirm('删除后会一并删除该任务冻结的分析输入，且不能恢复。确定删除吗？')) return;
-      setAssessmentStatus('正在删除排队任务…');
-      const response = await fetch('/api/v1/assessments/' + encodeURIComponent(jobId), {method: 'DELETE', headers: {'X-LSP-Action': 'assessment'}});
-      const result = await response.json();
-      setAssessmentStatus(response.ok ? '已删除排队任务。' : `删除失败：${result.error || '未知错误'}`);
-      loadAssessmentJobs();
-    }
-    async function loadUsers() {
-      const params = queryWindow();
-      const rows = document.getElementById('userRows'); rows.innerHTML = '<tr><td colspan="7">加载中…</td></tr>';
-      const response = await fetch('/api/v1/users?' + params.toString());
-      const users = await response.json();
-      if (!response.ok) { rows.innerHTML = '<tr><td colspan="7">读取失败</td></tr>'; return; }
-      rows.innerHTML = '';
-      document.getElementById('selectAll').checked = false;
-      if (!users.length) { rows.innerHTML = '<tr><td colspan="7">当前范围内没有已归属用户的数据</td></tr>'; return; }
-      for (const user of users) {
-        const tr = document.createElement('tr');
-        const select = document.createElement('input'); select.type = 'checkbox'; select.className = 'user-select'; select.value = user.user_id;
-        const selectCell = document.createElement('td'); selectCell.appendChild(select); tr.appendChild(selectCell);
-        for (const value of [user.user_id, user.session_count, user.prompt_count, user.first_seen_at || '-', user.last_seen_at || '-']) {
-          const td = document.createElement('td'); td.textContent = value; tr.appendChild(td);
-        }
-        const action = document.createElement('td');
-        const link = document.createElement('a'); link.className = 'download'; link.textContent = '下载 ZIP';
-        const downloadParams = new URLSearchParams(params); link.href = '/api/v1/users/' + encodeURIComponent(user.user_id) + '/download?' + downloadParams.toString();
-        action.appendChild(link); action.appendChild(document.createTextNode(' · '));
-        const assess = document.createElement('a'); assess.href = '#'; assess.textContent = '生成报告'; assess.onclick = event => { event.preventDefault(); queueUser(user.user_id); };
-        action.appendChild(assess); tr.appendChild(action); rows.appendChild(tr);
-      }
-    }
-    async function loadAssessmentJobs() {
-      const rows = document.getElementById('assessmentRows');
-      const response = await fetch('/api/v1/assessments'); const jobs = await response.json();
-      if (!response.ok) { rows.innerHTML = '<tr><td colspan="5">读取失败</td></tr>'; return; }
-      rows.innerHTML = '';
-      if (!jobs.length) { rows.innerHTML = '<tr><td colspan="5">暂无评估任务</td></tr>'; return; }
-      for (const job of jobs) {
-        const tr = document.createElement('tr');
-        const status = document.createElement('td'); status.className = 'job-status ' + jobStatusClass(job.status); status.textContent = job.status; tr.appendChild(status);
-        for (const value of [job.user_id, `${job.from_time || '全部'} ~ ${job.to_time || '当前'}`, formatBeijing(job.created_at)]) {
-          const td = document.createElement('td'); td.textContent = value || '-'; tr.appendChild(td);
-        }
-        const result = document.createElement('td');
-        if (job.status === 'succeeded') {
-          const view = document.createElement('a'); view.href = '/api/v1/assessments/' + encodeURIComponent(job.job_id) + '/report'; view.target = '_blank'; view.rel = 'noopener'; view.textContent = '查看 HTML';
-          const markdown = document.createElement('a'); markdown.href = '/api/v1/assessments/' + encodeURIComponent(job.job_id) + '/report?format=md'; markdown.textContent = '下载 Markdown';
-          result.append(view, document.createTextNode(' · '), markdown);
-        } else if (job.status === 'failed') {
-          const error = document.createElement('span'); error.textContent = job.error || '执行失败'; error.title = error.textContent;
-          const retry = document.createElement('a'); retry.href = '#'; retry.textContent = '重新入队'; retry.onclick = event => { event.preventDefault(); retryJob(job.job_id); };
-          result.append(error, document.createTextNode(' · '), retry);
-        } else if (job.status === 'queued') {
-          result.textContent = '等待 Worker · ';
-          const remove = document.createElement('a'); remove.href = '#'; remove.textContent = '删除'; remove.onclick = event => { event.preventDefault(); deleteQueuedJob(job.job_id); };
-          result.appendChild(remove);
-        } else { result.textContent = '正在执行'; }
-        tr.appendChild(result); rows.appendChild(tr);
-      }
-    }
-    loadUsers();
-    loadAssessmentJobs();
-    setInterval(loadAssessmentJobs, 5000);
+    let toastTimer;
+    function showToast(message,error=false){const t=document.getElementById('toast');t.textContent=message;t.classList.toggle('error',error);t.classList.add('visible');clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.classList.remove('visible'),4200)}
+    async function syncNow(){const s=document.getElementById('status'),b=document.getElementById('syncButton');s.textContent='同步中…';b.disabled=true;try{const r=await fetch('/api/v1/sync',{method:'POST',headers:{'Content-Type':'application/json','X-LSP-Action':'sync'},body:'{}'}),v=await r.json(),m=r.ok?`同步完成：${v.accepted_user_prompts} 条用户 Prompt`:`同步失败：${v.error||v.detail||'未知错误'}`;s.textContent=m;showToast(m,!r.ok);if(r.ok)setTimeout(()=>location.reload(),800)}catch(e){s.textContent='同步失败：网络异常';showToast('同步失败：网络异常',true)}finally{b.disabled=false}}
+    function beijingWallNow(){const p=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}).formatToParts(new Date()),v=t=>Number(p.find(x=>x.type===t).value);return new Date(Date.UTC(v('year'),v('month')-1,v('day'),v('hour'),v('minute'),v('second')))}
+    function formatWallForInput(d){const p=v=>String(v).padStart(2,'0');return `${d.getUTCFullYear()}-${p(d.getUTCMonth()+1)}-${p(d.getUTCDate())}T${p(d.getUTCHours())}:${p(d.getUTCMinutes())}`}
+    function applyQuickRange(range){const e=beijingWallNow(),s=new Date(e.getTime());if(range==='week')s.setUTCDate(s.getUTCDate()-7);if(range==='month')s.setUTCMonth(s.getUTCMonth()-1);if(range==='quarter')s.setUTCMonth(s.getUTCMonth()-3);if(range==='year')s.setTime(Date.UTC(e.getUTCFullYear(),0,1,0,0,0));document.getElementById('from').value=formatWallForInput(s);document.getElementById('to').value=formatWallForInput(e);loadUsers()}
+    function beijingInputToIso(v){return new Date(v+':00+08:00').toISOString()}function queryWindow(){const p=new URLSearchParams;for(const k of ['from','to']){const v=document.getElementById(k).value;if(v)p.set(k,beijingInputToIso(v))}return p}function setAssessmentStatus(m,error=false){document.getElementById('assessmentStatus').textContent=m;if(m)showToast(m,error)}
+    function formatBeijing(v){if(!v)return '-';const n=/(?:Z|[+-]\d\d:\d\d)$/.test(v)?v:v.replace(' ','T')+'Z',d=new Date(n);return Number.isNaN(d.getTime())?v:new Intl.DateTimeFormat('zh-CN',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false}).format(d).replaceAll('/','-')}
+    function selectedUserIds(){return[...document.querySelectorAll('.user-select:checked')].map(i=>i.value)}function updateSelectionHint(){const n=selectedUserIds().length;document.getElementById('selectionHint').textContent=n?`已选择 ${n} 位用户，将创建 ${n} 个独立评估任务。`:'从下方选择用户，可一次创建多个个人评估任务。'}function toggleAll(c){document.querySelectorAll('.user-select').forEach(i=>i.checked=c);updateSelectionHint()}function jobStatusClass(s){return['queued','running','succeeded','failed','partial'].includes(s)?s:'running'}
+    async function queueUsers(ids){if(!ids.length){setAssessmentStatus('请先选择至少一位用户。',true);return}const b=document.getElementById('batchButton');b.disabled=true;setAssessmentStatus(`正在创建 ${ids.length} 个个人任务…`);try{const p=queryWindow(),body={user_ids:ids};if(p.get('from'))body.from=p.get('from');if(p.get('to'))body.to=p.get('to');const ep=ids.length===1?'/api/v1/assessments':'/api/v1/assessments/batch',payload=ids.length===1?{user_id:ids[0],from:body.from,to:body.to}:body,r=await fetch(ep,{method:'POST',headers:{'Content-Type':'application/json','X-LSP-Action':'assessment'},body:JSON.stringify(payload)}),v=await r.json();setAssessmentStatus(r.ok?`已入队：${v.jobs.length} 位用户，等待 Codex Worker 执行。`:`创建失败：${v.error||'未知错误'}`,!r.ok);if(r.ok)loadAssessmentJobs()}catch(e){setAssessmentStatus('创建失败：网络异常',true)}finally{b.disabled=false}}
+    function queueSelected(){queueUsers(selectedUserIds())}async function queueUser(id){await queueUsers([id])}async function retryJob(id){try{setAssessmentStatus('正在重新入队…');const r=await fetch('/api/v1/assessments/'+encodeURIComponent(id)+'/retry',{method:'POST',headers:{'X-LSP-Action':'assessment'}}),v=await r.json();setAssessmentStatus(r.ok?'任务已重新入队。':`重试失败：${v.error||'未知错误'}`,!r.ok);loadAssessmentJobs()}catch(e){setAssessmentStatus('重试失败：网络异常',true)}}async function deleteQueuedJob(id){if(!confirm('删除后会一并删除该任务冻结的分析输入，且不能恢复。确定删除吗？'))return;try{setAssessmentStatus('正在删除排队任务…');const r=await fetch('/api/v1/assessments/'+encodeURIComponent(id),{method:'DELETE',headers:{'X-LSP-Action':'assessment'}}),v=await r.json();setAssessmentStatus(r.ok?'已删除排队任务。':`删除失败：${v.error||'未知错误'}`,!r.ok);loadAssessmentJobs()}catch(e){setAssessmentStatus('删除失败：网络异常',true)}}
+    async function loadUsers(){const p=queryWindow(),rows=document.getElementById('userRows');rows.innerHTML='<tr><td class="empty-state" colspan="7">正在加载用户数据…</td></tr>';try{const r=await fetch('/api/v1/users?'+p.toString()),users=await r.json();if(!r.ok){rows.innerHTML='<tr><td class="empty-state" colspan="7">读取用户数据失败</td></tr>';return}rows.innerHTML='';document.getElementById('selectAll').checked=false;updateSelectionHint();if(!users.length){rows.innerHTML='<tr><td class="empty-state" colspan="7">当前范围内没有已归属用户的数据</td></tr>';return}for(const u of users){const tr=document.createElement('tr'),box=document.createElement('input');box.type='checkbox';box.className='user-select';box.value=u.user_id;box.onchange=updateSelectionHint;const c=document.createElement('td');c.appendChild(box);tr.appendChild(c);const user=document.createElement('td');user.className='user-id';user.title=u.user_id;user.textContent=u.user_id;tr.appendChild(user);for(const v of [u.session_count,u.prompt_count,formatBeijing(u.first_seen_at),formatBeijing(u.last_seen_at)]){const td=document.createElement('td');td.textContent=v;tr.appendChild(td)}const a=document.createElement('td');a.className='actions';const zip=document.createElement('a');zip.textContent='下载 ZIP';zip.href='/api/v1/users/'+encodeURIComponent(u.user_id)+'/download?'+new URLSearchParams(p).toString();a.appendChild(zip);a.appendChild(document.createTextNode(' · '));const assess=document.createElement('a');assess.href='#';assess.textContent='生成报告';assess.onclick=e=>{e.preventDefault();queueUser(u.user_id)};a.appendChild(assess);tr.appendChild(a);rows.appendChild(tr)}}catch(e){rows.innerHTML='<tr><td class="empty-state" colspan="7">读取用户数据失败</td></tr>'}}
+    async function loadAssessmentJobs(){const rows=document.getElementById('assessmentRows');try{const r=await fetch('/api/v1/assessments'),jobs=await r.json();if(!r.ok){rows.innerHTML='<tr><td class="empty-state" colspan="5">读取任务队列失败</td></tr>';return}rows.innerHTML='';if(!jobs.length){rows.innerHTML='<tr><td class="empty-state" colspan="5">暂无评估任务</td></tr>';return}for(const j of jobs){const tr=document.createElement('tr'),state=document.createElement('td'),pill=document.createElement('span');pill.className='status-pill '+jobStatusClass(j.status);pill.textContent=j.status;state.appendChild(pill);tr.appendChild(state);for(const v of [j.user_id,`${j.from_time?formatBeijing(j.from_time):'全部'} ~ ${j.to_time?formatBeijing(j.to_time):'当前'}`,formatBeijing(j.created_at)]){const td=document.createElement('td');td.textContent=v||'-';tr.appendChild(td)}const out=document.createElement('td');out.className='job-result';if(j.status==='succeeded'){const view=document.createElement('a');view.href='/api/v1/assessments/'+encodeURIComponent(j.job_id)+'/report';view.target='_blank';view.rel='noopener';view.textContent='查看 HTML';const md=document.createElement('a');md.href='/api/v1/assessments/'+encodeURIComponent(j.job_id)+'/report?format=md';md.textContent='下载 Markdown';out.append(view,document.createTextNode(' · '),md)}else if(j.status==='failed'){const err=document.createElement('span');err.textContent=j.error||'执行失败';err.title=err.textContent;const retry=document.createElement('a');retry.href='#';retry.textContent='重新入队';retry.onclick=e=>{e.preventDefault();retryJob(j.job_id)};out.append(err,document.createTextNode(' · '),retry)}else if(j.status==='queued'){out.append(document.createTextNode('等待 Worker · '));const remove=document.createElement('a');remove.href='#';remove.textContent='删除';remove.onclick=e=>{e.preventDefault();deleteQueuedJob(j.job_id)};out.appendChild(remove)}else out.textContent='正在执行';tr.appendChild(out);rows.appendChild(tr)}}catch(e){rows.innerHTML='<tr><td class="empty-state" colspan="5">读取任务队列失败</td></tr>'}}
+    loadUsers();loadAssessmentJobs();setInterval(loadAssessmentJobs,5000);
   </script>
 </body>
 </html>
