@@ -35,10 +35,12 @@ CREATE TABLE IF NOT EXISTS sync_runs (
     fetched_count INTEGER NOT NULL DEFAULT 0,
     accepted_count INTEGER NOT NULL DEFAULT 0,
     error TEXT
+    ,space_id TEXT NOT NULL DEFAULT 'default'
 );
 
 CREATE TABLE IF NOT EXISTS observations (
     observation_id TEXT PRIMARY KEY,
+    space_id TEXT NOT NULL DEFAULT 'default',
     trace_id TEXT,
     session_id TEXT,
     user_id TEXT,
@@ -67,6 +69,7 @@ CREATE INDEX IF NOT EXISTS idx_observations_session ON observations(user_id, ses
 
 CREATE TABLE IF NOT EXISTS user_prompts (
     prompt_id TEXT PRIMARY KEY,
+    space_id TEXT NOT NULL DEFAULT 'default',
     observation_id TEXT NOT NULL REFERENCES observations(observation_id) ON DELETE CASCADE,
     trace_id TEXT,
     session_id TEXT,
@@ -91,6 +94,7 @@ CREATE TABLE IF NOT EXISTS assessment_batches (
     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     started_at TEXT,
     finished_at TEXT
+    ,space_id TEXT NOT NULL DEFAULT 'default'
 );
 
 CREATE TABLE IF NOT EXISTS assessment_jobs (
@@ -108,6 +112,7 @@ CREATE TABLE IF NOT EXISTS assessment_jobs (
     report_html_name TEXT,
     report_markdown_name TEXT,
     agent_output_name TEXT
+    ,space_id TEXT NOT NULL DEFAULT 'default'
 );
 
 CREATE INDEX IF NOT EXISTS idx_assessment_jobs_queue ON assessment_jobs(status, created_at);
@@ -135,6 +140,7 @@ class Database:
             conn.executescript(SCHEMA)
             existing = {row["name"] for row in conn.execute("PRAGMA table_info(observations)")}
             migrations = {
+                "space_id": "TEXT NOT NULL DEFAULT 'default'",
                 "name": "TEXT",
                 "status_message": "TEXT",
                 "input_tokens": "INTEGER NOT NULL DEFAULT 0",
@@ -149,12 +155,21 @@ class Database:
             prompt_columns = {row["name"] for row in conn.execute("PRAGMA table_info(user_prompts)")}
             if "source" not in prompt_columns:
                 conn.execute("ALTER TABLE user_prompts ADD COLUMN source TEXT NOT NULL DEFAULT 'explicit_role'")
+            if "space_id" not in prompt_columns:
+                conn.execute("ALTER TABLE user_prompts ADD COLUMN space_id TEXT NOT NULL DEFAULT 'default'")
+            for table in ("sync_runs", "assessment_batches", "assessment_jobs"):
+                columns = {row["name"] for row in conn.execute(f"PRAGMA table_info({table})")}
+                if "space_id" not in columns:
+                    conn.execute(f"ALTER TABLE {table} ADD COLUMN space_id TEXT NOT NULL DEFAULT 'default'")
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_observations_space_user_time ON observations(space_id, user_id, start_time)")
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_prompts_space_user_time ON user_prompts(space_id, user_id, timestamp)")
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_assessment_jobs_space_queue ON assessment_jobs(space_id, status, created_at)")
 
-    def start_sync_run(self, from_time: str, to_time: str) -> int:
+    def start_sync_run(self, space_id: str, from_time: str, to_time: str) -> int:
         with self.connection() as conn:
             cursor = conn.execute(
-                "INSERT INTO sync_runs(status, from_time, to_time) VALUES ('running', ?, ?)",
-                (from_time, to_time),
+                "INSERT INTO sync_runs(status, from_time, to_time, space_id) VALUES ('running', ?, ?, ?)",
+                (from_time, to_time, space_id),
             )
             return int(cursor.lastrowid)
 
@@ -167,20 +182,20 @@ class Database:
                 ("failed" if error else "succeeded", fetched, accepted, error, run_id),
             )
 
-    def last_watermark(self) -> str | None:
+    def last_watermark(self, space_id: str) -> str | None:
         with self.connection() as conn:
-            row = conn.execute("SELECT watermark FROM sync_state WHERE source_name = 'langfuse'").fetchone()
+            row = conn.execute("SELECT watermark FROM sync_state WHERE source_name = ?", (f"langfuse:{space_id}",)).fetchone()
             return row["watermark"] if row else None
 
-    def set_watermark(self, value: str) -> None:
+    def set_watermark(self, space_id: str, value: str) -> None:
         with self.connection() as conn:
             conn.execute(
-                """INSERT INTO sync_state(source_name, watermark, updated_at) VALUES ('langfuse', ?, CURRENT_TIMESTAMP)
+                """INSERT INTO sync_state(source_name, watermark, updated_at) VALUES (?, ?, CURRENT_TIMESTAMP)
                    ON CONFLICT(source_name) DO UPDATE SET watermark = excluded.watermark, updated_at = CURRENT_TIMESTAMP""",
-                (value,),
+                (f"langfuse:{space_id}", value),
             )
 
-    def upsert_observation(self, observation: dict[str, Any]) -> None:
+    def upsert_observation(self, observation: dict[str, Any], *, space_id: str = "default") -> None:
         def value(*names: str) -> Any:
             for name in names:
                 result = observation.get(name)
@@ -188,17 +203,18 @@ class Database:
                     return result
             return None
 
-        observation_id = str(value("id", "observationId") or "")
-        if not observation_id:
+        remote_observation_id = str(value("id", "observationId") or "")
+        if not remote_observation_id:
             raise ValueError("Langfuse observation has no id")
+        observation_id = self._scoped_id(space_id, remote_observation_id)
         usage = extract_token_usage(observation)
         with self.connection() as conn:
             conn.execute(
                 """INSERT INTO observations(
-                    observation_id, trace_id, session_id, user_id, observation_type, start_time, end_time,
+                    observation_id, space_id, trace_id, session_id, user_id, observation_type, start_time, end_time,
                     model, level, input_json, output_json, usage_json, metadata_json, name, status_message,
                     input_tokens, cached_input_tokens, output_tokens, reasoning_output_tokens, total_tokens, raw_json
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(observation_id) DO UPDATE SET
                     trace_id=excluded.trace_id, session_id=excluded.session_id, user_id=excluded.user_id,
                     observation_type=excluded.observation_type, start_time=excluded.start_time, end_time=excluded.end_time,
@@ -210,7 +226,7 @@ class Database:
                     total_tokens=excluded.total_tokens, raw_json=excluded.raw_json,
                     fetched_at=CURRENT_TIMESTAMP""",
                 (
-                    observation_id,
+                    observation_id, space_id,
                     value("traceId", "trace_id"),
                     value("sessionId", "session_id"),
                     value("userId", "user_id"),
@@ -234,7 +250,7 @@ class Database:
                 ),
             )
 
-    def upsert_prompts(self, prompts: list[NormalizedPrompt]) -> int:
+    def upsert_prompts(self, prompts: list[NormalizedPrompt], *, space_id: str = "default") -> int:
         if not prompts:
             return 0
         with self.connection() as conn:
@@ -243,22 +259,22 @@ class Database:
                     continue
                 conn.execute(
                     """INSERT INTO user_prompts(
-                        prompt_id, observation_id, trace_id, session_id, user_id, content, timestamp, model, metadata_json, source
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        prompt_id, space_id, observation_id, trace_id, session_id, user_id, content, timestamp, model, metadata_json, source
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     ON CONFLICT(prompt_id) DO UPDATE SET
                         trace_id=excluded.trace_id, session_id=excluded.session_id, user_id=excluded.user_id,
                         content=excluded.content, timestamp=excluded.timestamp, model=excluded.model,
                         metadata_json=excluded.metadata_json, source=excluded.source""",
                     (
-                        prompt.prompt_id, prompt.observation_id, prompt.trace_id, prompt.session_id,
+                        self._scoped_id(space_id, prompt.prompt_id), space_id, self._scoped_id(space_id, prompt.observation_id), prompt.trace_id, prompt.session_id,
                         prompt.user_id, prompt.content, prompt.timestamp, prompt.model, json_text(prompt.metadata), prompt.source,
                     ),
                 )
         return len([prompt for prompt in prompts if prompt.user_id])
 
-    def list_users(self, from_time: str | None = None, to_time: str | None = None) -> list[dict[str, Any]]:
-        where, values = self._time_clause("o.start_time", from_time, to_time, "o.user_id IS NOT NULL AND o.user_id <> ''")
-        prompt_where, prompt_values = self._time_clause("p.timestamp", from_time, to_time, "p.user_id = o.user_id")
+    def list_users(self, from_time: str | None = None, to_time: str | None = None, *, space_id: str = "default") -> list[dict[str, Any]]:
+        where, values = self._time_clause("o.start_time", from_time, to_time, "o.space_id = ? AND o.user_id IS NOT NULL AND o.user_id <> ''", [space_id])
+        prompt_where, prompt_values = self._time_clause("p.timestamp", from_time, to_time, "p.space_id = o.space_id AND p.user_id = o.user_id")
         with self.connection() as conn:
             rows = conn.execute(
                 f"""SELECT o.user_id,
@@ -270,11 +286,11 @@ class Database:
             ).fetchall()
         return [dict(row) for row in rows]
 
-    def list_sessions(self, user_id: str, from_time: str | None = None, to_time: str | None = None) -> list[dict[str, Any]]:
-        where, values = self._time_clause("o.start_time", from_time, to_time, "o.user_id = ?", [user_id])
+    def list_sessions(self, user_id: str, from_time: str | None = None, to_time: str | None = None, *, space_id: str = "default") -> list[dict[str, Any]]:
+        where, values = self._time_clause("o.start_time", from_time, to_time, "o.space_id = ? AND o.user_id = ?", [space_id, user_id])
         prompt_where, prompt_values = self._time_clause(
             "p.timestamp", from_time, to_time,
-            "p.user_id = o.user_id AND COALESCE(p.session_id, p.trace_id, p.observation_id) = COALESCE(o.session_id, o.trace_id, o.observation_id)",
+            "p.space_id = o.space_id AND p.user_id = o.user_id AND COALESCE(p.session_id, p.trace_id, p.observation_id) = COALESCE(o.session_id, o.trace_id, o.observation_id)",
         )
         with self.connection() as conn:
             rows = conn.execute(
@@ -287,12 +303,12 @@ class Database:
             ).fetchall()
         return [dict(row) for row in rows]
 
-    def export_user(self, user_id: str, from_time: str | None = None, to_time: str | None = None) -> dict[str, Any]:
-        sessions = self.list_sessions(user_id, from_time, to_time)
+    def export_user(self, user_id: str, from_time: str | None = None, to_time: str | None = None, *, space_id: str = "default") -> dict[str, Any]:
+        sessions = self.list_sessions(user_id, from_time, to_time, space_id=space_id)
         observation_where, observation_values = self._time_clause(
-            "start_time", from_time, to_time, "user_id = ?", [user_id]
+            "start_time", from_time, to_time, "space_id = ? AND user_id = ?", [space_id, user_id]
         )
-        prompt_where, prompt_values = self._time_clause("timestamp", from_time, to_time, "user_id = ?", [user_id])
+        prompt_where, prompt_values = self._time_clause("timestamp", from_time, to_time, "space_id = ? AND user_id = ?", [space_id, user_id])
         with self.connection() as conn:
             prompt_rows = conn.execute(
                 f"""SELECT prompt_id, observation_id, trace_id, session_id, content, timestamp, model, metadata_json, source
@@ -324,12 +340,15 @@ class Database:
         }
         for row in prompt_rows:
             item = dict(row)
+            item["prompt_id"] = self._source_id(item["prompt_id"])
+            item["observation_id"] = self._source_id(item["observation_id"])
             item["metadata_keys"] = self._metadata_keys(item.pop("metadata_json"))
             key = item["session_id"] or item["trace_id"] or item["observation_id"]
             grouped.setdefault(key, self._new_session(key))["user_prompts"].append(item)
 
         for row in observation_rows:
             item = dict(row)
+            item["observation_id"] = self._source_id(item["observation_id"])
             key = item["session_id"] or item["trace_id"] or item["observation_id"]
             session = grouped.setdefault(key, self._new_session(key))
             if item["trace_id"] and item["trace_id"] not in session["trace_ids"]:
@@ -381,6 +400,7 @@ class Database:
         return {
             "schema_version": "langfuse-assessment-input/1.0",
             "source": "langfuse",
+            "space_id": space_id,
             "user_id": user_id,
             "time_range": {"from": from_time, "to": to_time},
             "sessions": list(grouped.values()),
@@ -404,14 +424,14 @@ class Database:
             },
         }
 
-    def raw_observation_count(self, user_id: str, from_time: str | None = None, to_time: str | None = None) -> int:
-        where, values = self._time_clause("start_time", from_time, to_time, "user_id = ?", [user_id])
+    def raw_observation_count(self, user_id: str, from_time: str | None = None, to_time: str | None = None, *, space_id: str = "default") -> int:
+        where, values = self._time_clause("start_time", from_time, to_time, "space_id = ? AND user_id = ?", [space_id, user_id])
         with self.connection() as conn:
             row = conn.execute(f"SELECT COUNT(*) AS count FROM observations {where}", values).fetchone()
         return int(row["count"])
 
-    def iter_raw_observations(self, user_id: str, from_time: str | None = None, to_time: str | None = None):
-        where, values = self._time_clause("start_time", from_time, to_time, "user_id = ?", [user_id])
+    def iter_raw_observations(self, user_id: str, from_time: str | None = None, to_time: str | None = None, *, space_id: str = "default"):
+        where, values = self._time_clause("start_time", from_time, to_time, "space_id = ? AND user_id = ?", [space_id, user_id])
         with self.connection() as conn:
             cursor = conn.execute(
                 f"SELECT raw_json FROM observations {where} ORDER BY start_time, observation_id", values
@@ -419,8 +439,8 @@ class Database:
             for row in cursor:
                 yield row["raw_json"]
 
-    def iter_exported_prompts(self, user_id: str, from_time: str | None = None, to_time: str | None = None):
-        where, values = self._time_clause("timestamp", from_time, to_time, "user_id = ?", [user_id])
+    def iter_exported_prompts(self, user_id: str, from_time: str | None = None, to_time: str | None = None, *, space_id: str = "default"):
+        where, values = self._time_clause("timestamp", from_time, to_time, "space_id = ? AND user_id = ?", [space_id, user_id])
         with self.connection() as conn:
             cursor = conn.execute(
                 f"""SELECT prompt_id, observation_id, trace_id, session_id, content, timestamp, model, metadata_json, source
@@ -428,8 +448,23 @@ class Database:
             )
             for row in cursor:
                 item = dict(row)
+                item["prompt_id"] = self._source_id(item["prompt_id"])
+                item["observation_id"] = self._source_id(item["observation_id"])
                 item["metadata_keys"] = self._metadata_keys(item.pop("metadata_json"))
                 yield item
+
+    @staticmethod
+    def _scoped_id(space_id: str, source_id: str) -> str:
+        """Keep remote identifiers collision-safe without exposing the prefix in exports."""
+        # Preserve legacy default-space identifiers so upgrading an existing
+        # provider does not duplicate its already-synced observations.
+        return source_id if space_id == "default" else f"{space_id}\x1f{source_id}"
+
+    @staticmethod
+    def _source_id(storage_id: str | None) -> str | None:
+        if storage_id is None:
+            return None
+        return str(storage_id).partition("\x1f")[2] or str(storage_id)
 
     @staticmethod
     def _empty_tokens() -> dict[str, int]:
@@ -478,20 +513,21 @@ class Database:
             return []
         return sorted(str(key) for key in value.keys()) if isinstance(value, dict) else []
 
-    def summary(self) -> dict[str, Any]:
+    def summary(self, *, space_id: str = "default") -> dict[str, Any]:
         with self.connection() as conn:
             row = conn.execute(
                 """SELECT
-                    (SELECT COUNT(*) FROM user_prompts) AS prompts,
-                    (SELECT COUNT(DISTINCT user_id) FROM observations WHERE user_id IS NOT NULL AND user_id <> '') AS users,
-                    (SELECT COUNT(*) FROM observations) AS observations,
-                    (SELECT COALESCE(SUM(total_tokens), 0) FROM observations) AS total_tokens,
-                    (SELECT MAX(finished_at) FROM sync_runs WHERE status = 'succeeded') AS last_success"""
+                    (SELECT COUNT(*) FROM user_prompts WHERE space_id = ?) AS prompts,
+                    (SELECT COUNT(DISTINCT user_id) FROM observations WHERE space_id = ? AND user_id IS NOT NULL AND user_id <> '') AS users,
+                    (SELECT COUNT(*) FROM observations WHERE space_id = ?) AS observations,
+                    (SELECT COALESCE(SUM(total_tokens), 0) FROM observations WHERE space_id = ?) AS total_tokens,
+                    (SELECT MAX(finished_at) FROM sync_runs WHERE space_id = ? AND status = 'succeeded') AS last_success""",
+                (space_id, space_id, space_id, space_id, space_id),
             ).fetchone()
             runs = conn.execute(
-                "SELECT * FROM sync_runs ORDER BY id DESC LIMIT 5"
+                "SELECT * FROM sync_runs WHERE space_id = ? ORDER BY id DESC LIMIT 5", (space_id,)
             ).fetchall()
-        return {**dict(row), "recent_runs": [dict(run) for run in runs]}
+        return {**dict(row), "space_id": space_id, "recent_runs": [dict(run) for run in runs]}
 
     def create_assessment_batch(
         self, batch_id: str, jobs: list[dict[str, str | None]]
@@ -500,15 +536,15 @@ class Database:
             raise ValueError("At least one user is required")
         with self.connection() as conn:
             conn.execute(
-                """INSERT INTO assessment_batches(batch_id, status, from_time, to_time, requested_count)
-                   VALUES (?, 'queued', ?, ?, ?)""",
-                (batch_id, jobs[0].get("from_time"), jobs[0].get("to_time"), len(jobs)),
+                """INSERT INTO assessment_batches(batch_id, status, from_time, to_time, requested_count, space_id)
+                   VALUES (?, 'queued', ?, ?, ?, ?)""",
+                (batch_id, jobs[0].get("from_time"), jobs[0].get("to_time"), len(jobs), jobs[0].get("space_id", "default")),
             )
             conn.executemany(
-                """INSERT INTO assessment_jobs(job_id, batch_id, user_id, from_time, to_time)
-                   VALUES (?, ?, ?, ?, ?)""",
+                """INSERT INTO assessment_jobs(job_id, batch_id, user_id, from_time, to_time, space_id)
+                   VALUES (?, ?, ?, ?, ?, ?)""",
                 [
-                    (job["job_id"], batch_id, job["user_id"], job.get("from_time"), job.get("to_time"))
+                    (job["job_id"], batch_id, job["user_id"], job.get("from_time"), job.get("to_time"), job.get("space_id", "default"))
                     for job in jobs
                 ],
             )
@@ -572,7 +608,7 @@ class Database:
                 raise RuntimeError("Assessment job is not leased by this worker")
             self._refresh_batch_status(conn, row["batch_id"])
 
-    def list_assessment_batches(self, limit: int = 30) -> list[dict[str, Any]]:
+    def list_assessment_batches(self, limit: int = 30, *, space_id: str = "default") -> list[dict[str, Any]]:
         with self.connection() as conn:
             rows = conn.execute(
                 """SELECT b.*, SUM(CASE WHEN j.status = 'queued' THEN 1 ELSE 0 END) AS queued_count,
@@ -580,21 +616,21 @@ class Database:
                           SUM(CASE WHEN j.status = 'succeeded' THEN 1 ELSE 0 END) AS succeeded_count,
                           SUM(CASE WHEN j.status = 'failed' THEN 1 ELSE 0 END) AS failed_count
                    FROM assessment_batches b LEFT JOIN assessment_jobs j ON j.batch_id = b.batch_id
-                   GROUP BY b.batch_id ORDER BY b.created_at DESC LIMIT ?""",
-                (limit,),
+                   WHERE b.space_id = ? GROUP BY b.batch_id ORDER BY b.created_at DESC LIMIT ?""",
+                (space_id, limit),
             ).fetchall()
         return [dict(row) for row in rows]
 
-    def list_assessment_jobs(self, batch_id: str | None = None, limit: int = 100) -> list[dict[str, Any]]:
+    def list_assessment_jobs(self, batch_id: str | None = None, limit: int = 100, *, space_id: str = "default") -> list[dict[str, Any]]:
         with self.connection() as conn:
             if batch_id:
                 rows = conn.execute(
-                    "SELECT * FROM assessment_jobs WHERE batch_id = ? ORDER BY created_at, job_id LIMIT ?",
-                    (batch_id, limit),
+                    "SELECT * FROM assessment_jobs WHERE batch_id = ? AND space_id = ? ORDER BY created_at, job_id LIMIT ?",
+                    (batch_id, space_id, limit),
                 ).fetchall()
             else:
                 rows = conn.execute(
-                    "SELECT * FROM assessment_jobs ORDER BY created_at DESC, job_id DESC LIMIT ?", (limit,)
+                    "SELECT * FROM assessment_jobs WHERE space_id = ? ORDER BY created_at DESC, job_id DESC LIMIT ?", (space_id, limit)
                 ).fetchall()
             return [dict(row) for row in rows]
 

@@ -1,0 +1,18 @@
+{
+  "spaces": [
+    {
+      "id": "engineering-prod",
+      "label": "研发生产空间",
+      "base_url": "https://langfuse.example.com",
+      "public_key": "pk-lf-REPLACE_ME",
+      "secret_key": "sk-lf-REPLACE_ME"
+    },
+    {
+      "id": "customer-service",
+      "label": "客服空间",
+      "base_url": "https://langfuse.example.com",
+      "public_key": "pk-lf-REPLACE_ME",
+      "secret_key": "sk-lf-REPLACE_ME"
+    }
+  ]
+}

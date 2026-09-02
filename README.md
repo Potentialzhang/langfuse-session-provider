@@ -17,6 +17,27 @@ Langfuse 的 `userId` 与 `sessionId` 必须在采集端正确上报；没有 `u
 
 Langfuse v2 默认不会返回 I/O、模型和 usage 字段；本服务默认请求 `core,basic,time,io,metadata,model,usage` 字段组，不能删除 `io`、`metadata`、`model`、`usage`，否则 Prompt、Token 或工具分析会不完整。
 
+## 多个 Langfuse 数据空间
+
+默认使用一套 `LANGFUSE_BASE_URL` / `LANGFUSE_PUBLIC_KEY` / `LANGFUSE_SECRET_KEY`，其数据空间 ID 为 `default`。如需查看多个 Langfuse 项目或多套 Key 下的用户数据，在服务器配置目录创建 `langfuse-spaces.json`，可从 [示例](deploy/config/langfuse-spaces.example.json)复制：
+
+```json
+{
+  "spaces": [
+    {"id":"engineering-prod", "label":"研发生产空间", "base_url":"https://langfuse.example.com", "public_key":"pk-lf-...", "secret_key":"sk-lf-..."},
+    {"id":"customer-service", "label":"客服空间", "base_url":"https://langfuse.example.com", "public_key":"pk-lf-...", "secret_key":"sk-lf-..."}
+  ]
+}
+```
+
+再在 `langfuse-session-provider.env` 中设置：
+
+```ini
+LANGFUSE_SPACES_FILE=/config/langfuse-spaces.json
+```
+
+Docker 部署时 `/config` 已映射到宿主机的 `CONFIG_DIR`；因此该 JSON 文件应与环境配置放在同一个受控目录并设为仅运维账号可读。网页只显示空间名称和 ID，绝不返回 Key。切换空间后，同步水位线、Observation、Prompt、用户、下载包和评估队列均严格按空间隔离；即使不同空间出现同名 `userId`，也不会合并。
+
 ## 快速启动
 
 ```bash
@@ -139,14 +160,14 @@ DATA_DIR=/mnt/ai-data/langfuse-provider \
 | 方法 | 路径 | 作用 |
 | --- | --- | --- |
 | `GET` | `/healthz` | 存活探针，不含数据 |
-| `POST` | `/api/v1/sync` | 同步。body 可选 `{"from":"...","to":"..."}`，使用 ISO 8601 时间 |
-| `GET` | `/api/v1/users?from=&to=` | 指定周期内的用户、会话数和 Prompt 数 |
-| `GET` | `/api/v1/users/{user_id}/sessions?from=&to=` | 指定用户的会话列表 |
-| `GET` | `/api/v1/users/{user_id}/export?from=&to=` | 导出给 `vibecoding-assessor` 的标准化数据 |
-| `GET` | `/api/v1/users/{user_id}/download?from=&to=` | 下载原始 observation 与结构化评估数据 ZIP |
-| `POST` | `/api/v1/assessments` | 为一个用户创建评估任务，body：`user_id`、可选 `from` / `to` |
-| `POST` | `/api/v1/assessments/batch` | 为多位用户创建个人评估任务，body：`user_ids`、可选 `from` / `to` |
-| `GET` | `/api/v1/assessments` | 查看个人任务队列与状态 |
+| `POST` | `/api/v1/sync` | 同步。body 可选 `space_id`、`from` / `to`，使用 ISO 8601 时间 |
+| `GET` | `/api/v1/users?space=&from=&to=` | 指定空间与周期内的用户、会话数和 Prompt 数 |
+| `GET` | `/api/v1/users/{user_id}/sessions?space=&from=&to=` | 指定空间内的用户会话列表 |
+| `GET` | `/api/v1/users/{user_id}/export?space=&from=&to=` | 导出给 `vibecoding-assessor` 的标准化数据 |
+| `GET` | `/api/v1/users/{user_id}/download?space=&from=&to=` | 下载原始 observation 与结构化评估数据 ZIP |
+| `POST` | `/api/v1/assessments` | 为一个用户创建评估任务，body：`user_id`、`space_id`、可选 `from` / `to` |
+| `POST` | `/api/v1/assessments/batch` | 为多位用户创建个人评估任务，body：`user_ids`、`space_id`、可选 `from` / `to` |
+| `GET` | `/api/v1/assessments?space=` | 查看指定空间的个人任务队列与状态 |
 | `POST` | `/api/v1/assessments/{job_id}/retry` | 将失败的个人任务按原始冻结输入重新入队 |
 | `DELETE` | `/api/v1/assessments/{job_id}` | 删除尚未被 Worker 领取的排队任务及其冻结输入 |
 | `GET` | `/api/v1/assessments/{job_id}/report` | 内嵌查看 HTML 报告；追加 `?format=md` 下载 Markdown |

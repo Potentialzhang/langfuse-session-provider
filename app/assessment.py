@@ -20,7 +20,7 @@ class AssessmentService:
         self.database = database
 
     def create_jobs(
-        self, user_ids: list[str], from_time: str | None = None, to_time: str | None = None
+        self, user_ids: list[str], from_time: str | None = None, to_time: str | None = None, *, space_id: str = "default"
     ) -> dict[str, Any]:
         normalized_users = self._normalize_users(user_ids)
         if not normalized_users:
@@ -37,6 +37,7 @@ class AssessmentService:
                 "user_id": user_id,
                 "from_time": from_time,
                 "to_time": to_time,
+                "space_id": space_id,
             }
             for user_id in normalized_users
         ]
@@ -48,7 +49,7 @@ class AssessmentService:
                 self.database.fail_assessment_setup(job["job_id"], f"Unable to prepare assessment input: {exc}")
         return {
             "batch_id": batch_id,
-            "jobs": [item for item in self.database.list_assessment_jobs(batch_id, limit=len(jobs))],
+            "jobs": [item for item in self.database.list_assessment_jobs(batch_id, limit=len(jobs), space_id=space_id)],
         }
 
     def job_directory(self, job_id: str) -> Path:
@@ -71,7 +72,7 @@ class AssessmentService:
             shutil.rmtree(directory)
 
     def _write_job_input(self, job: dict[str, str | None]) -> None:
-        assessment = self.database.export_user(job["user_id"] or "", job.get("from_time"), job.get("to_time"))
+        assessment = self.database.export_user(job["user_id"] or "", job.get("from_time"), job.get("to_time"), space_id=str(job.get("space_id") or "default"))
         input_dir = self.job_directory(job["job_id"] or "") / "input"
         input_dir.mkdir(parents=True, exist_ok=False)
         manifest = {
@@ -79,6 +80,7 @@ class AssessmentService:
             "job_id": job["job_id"],
             "batch_id": job.get("batch_id"),
             "user_id": job["user_id"],
+            "space_id": job.get("space_id"),
             "time_range": {"from": job.get("from_time"), "to": job.get("to_time")},
             "prepared_at": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
             "scope": "Only assessment-input.json and user-prompts.jsonl are approved input for this assessment.",
@@ -88,7 +90,7 @@ class AssessmentService:
         )
         (input_dir / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
         with (input_dir / "user-prompts.jsonl").open("w", encoding="utf-8") as prompt_file:
-            for prompt in self.database.iter_exported_prompts(job["user_id"] or "", job.get("from_time"), job.get("to_time")):
+            for prompt in self.database.iter_exported_prompts(job["user_id"] or "", job.get("from_time"), job.get("to_time"), space_id=str(job.get("space_id") or "default")):
                 prompt_file.write(json.dumps(prompt, ensure_ascii=False) + "\n")
 
     @staticmethod

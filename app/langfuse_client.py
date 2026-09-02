@@ -8,7 +8,7 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
-from .config import Settings
+from .config import LangfuseSpace, Settings
 
 
 class LangfuseAPIError(RuntimeError):
@@ -16,12 +16,14 @@ class LangfuseAPIError(RuntimeError):
 
 
 class LangfuseClient:
-    def __init__(self, settings: Settings):
+    def __init__(self, settings: Settings, space: LangfuseSpace | None = None):
         self.settings = settings
+        self.space = space or settings.space(None)
 
     def iter_observations(self, from_time: str, to_time: str) -> Iterator[dict[str, Any]]:
         """Read v2 observations with a defensive paginator for Langfuse-compatible servers."""
-        self.settings.validate_for_sync()
+        if not all((self.space.base_url, self.space.public_key, self.space.secret_key)):
+            raise RuntimeError(f"Missing Langfuse configuration for space '{self.space.id}'")
         cursor: str | None = None
         while True:
             query = {
@@ -44,9 +46,9 @@ class LangfuseClient:
 
     def _get(self, path: str, query: dict[str, Any]) -> dict[str, Any]:
         encoded = urlencode({key: value for key, value in query.items() if value is not None})
-        url = f"{self.settings.langfuse_base_url}{path}?{encoded}"
+        url = f"{self.space.base_url}{path}?{encoded}"
         token = base64.b64encode(
-            f"{self.settings.langfuse_public_key}:{self.settings.langfuse_secret_key}".encode()
+            f"{self.space.public_key}:{self.space.secret_key}".encode()
         ).decode()
         request = Request(
             url,

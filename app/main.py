@@ -13,7 +13,6 @@ from .assessment import AssessmentService
 from .archive import ArchiveTooLargeError, build_user_archive
 from .config import Settings
 from .database import Database
-from .langfuse_client import LangfuseClient
 from .service import SyncService, start_periodic_worker
 
 
@@ -41,7 +40,7 @@ def require_auth(settings: Settings) -> Callable:
     return decorator
 
 
-def archive_download_name(user_id: str, from_time: str | None, to_time: str | None) -> str:
+def archive_download_name(user_id: str, from_time: str | None, to_time: str | None, *, space_id: str = "default") -> str:
     """Return a readable, filesystem-safe archive name scoped to data dates and user."""
     def date_part(value: str | None, fallback: str) -> str:
         if not value:
@@ -55,7 +54,10 @@ def archive_download_name(user_id: str, from_time: str | None, to_time: str | No
     end = date_part(to_time, start)
     period = start if start == end else f"{start}-{end}"
     safe_user = re.sub(r"[^\w.-]+", "_", user_id, flags=re.UNICODE).strip("._")[:80] or "unknown-user"
-    return f"langfuse_{period}_{safe_user}.zip"
+    if space_id == "default":
+        return f"langfuse_{period}_{safe_user}.zip"
+    safe_space = re.sub(r"[^\w.-]+", "_", space_id, flags=re.UNICODE).strip("._")[:64] or "space"
+    return f"langfuse_{safe_space}_{period}_{safe_user}.zip"
 
 
 def create_app(settings: Settings | None = None, *, start_scheduler: bool = False) -> Flask:
@@ -63,7 +65,7 @@ def create_app(settings: Settings | None = None, *, start_scheduler: bool = Fals
     settings.validate_for_server()
     database = Database(settings.database_path)
     database.initialize()
-    service = SyncService(settings, database, LangfuseClient(settings))
+    service = SyncService(settings, database)
     assessments = AssessmentService(settings, database)
 
     app = Flask(__name__)
@@ -80,12 +82,28 @@ def create_app(settings: Settings | None = None, *, start_scheduler: bool = Fals
     @app.get("/")
     @require_auth(settings)
     def dashboard():
-        return render_template("dashboard.html", summary=database.summary())
+        try:
+            selected_space = settings.space(request.args.get("space"))
+        except ValueError:
+            selected_space = settings.space(None)
+        return render_template("dashboard.html", summary=database.summary(space_id=selected_space.id), spaces=settings.configured_spaces(), default_space=selected_space)
+
+    def active_space(value: str | None):
+        return settings.space(value)
 
     @app.get("/api/v1/summary")
     @require_auth(settings)
     def summary():
-        return jsonify(database.summary())
+        try:
+            space = active_space(request.args.get("space"))
+        except ValueError as exc:
+            return jsonify({"error": str(exc)}), 400
+        return jsonify(database.summary(space_id=space.id))
+
+    @app.get("/api/v1/spaces")
+    @require_auth(settings)
+    def spaces():
+        return jsonify([{"id": space.id, "label": space.label} for space in settings.configured_spaces()])
 
     @app.post("/api/v1/sync")
     @require_auth(settings)
@@ -95,7 +113,7 @@ def create_app(settings: Settings | None = None, *, start_scheduler: bool = Fals
             return jsonify({"error": "X-LSP-Action: sync header is required"}), 400
         body = request.get_json(silent=True) or {}
         try:
-            return jsonify(service.sync(body.get("from"), body.get("to")))
+            return jsonify(service.sync(body.get("space_id"), body.get("from"), body.get("to")))
         except ValueError as exc:
             return jsonify({"error": str(exc)}), 400
         except RuntimeError as exc:
@@ -106,25 +124,41 @@ def create_app(settings: Settings | None = None, *, start_scheduler: bool = Fals
     @app.get("/api/v1/users")
     @require_auth(settings)
     def users():
-        return jsonify(database.list_users(request.args.get("from"), request.args.get("to")))
+        try:
+            space = active_space(request.args.get("space"))
+        except ValueError as exc:
+            return jsonify({"error": str(exc)}), 400
+        return jsonify(database.list_users(request.args.get("from"), request.args.get("to"), space_id=space.id))
 
     @app.get("/api/v1/users/<user_id>/sessions")
     @require_auth(settings)
     def sessions(user_id: str):
-        return jsonify(database.list_sessions(user_id, request.args.get("from"), request.args.get("to")))
+        try:
+            space = active_space(request.args.get("space"))
+        except ValueError as exc:
+            return jsonify({"error": str(exc)}), 400
+        return jsonify(database.list_sessions(user_id, request.args.get("from"), request.args.get("to"), space_id=space.id))
 
     @app.get("/api/v1/users/<user_id>/export")
     @require_auth(settings)
     def export_user(user_id: str):
-        return jsonify(database.export_user(user_id, request.args.get("from"), request.args.get("to")))
+        try:
+            space = active_space(request.args.get("space"))
+        except ValueError as exc:
+            return jsonify({"error": str(exc)}), 400
+        return jsonify(database.export_user(user_id, request.args.get("from"), request.args.get("to"), space_id=space.id))
 
     @app.get("/api/v1/users/<user_id>/download")
     @require_auth(settings)
     def download_user_archive(user_id: str):
         from_time, to_time = request.args.get("from"), request.args.get("to")
+        try:
+            space = active_space(request.args.get("space"))
+        except ValueError as exc:
+            return jsonify({"error": str(exc)}), 400
         filename_from, filename_to = from_time, to_time
         if not filename_from or not filename_to:
-            sessions = database.list_sessions(user_id, from_time, to_time)
+            sessions = database.list_sessions(user_id, from_time, to_time, space_id=space.id)
             if sessions:
                 starts = [item["first_seen_at"] for item in sessions if item["first_seen_at"]]
                 ends = [item["last_seen_at"] for item in sessions if item["last_seen_at"]]
@@ -132,11 +166,11 @@ def create_app(settings: Settings | None = None, *, start_scheduler: bool = Fals
                 filename_to = filename_to or (max(ends) if ends else None)
         try:
             archive = build_user_archive(
-                database, user_id, from_time, to_time, settings.archive_max_observations
+                database, user_id, from_time, to_time, settings.archive_max_observations, space_id=space.id
             )
         except ArchiveTooLargeError as exc:
             return jsonify({"error": str(exc)}), 413
-        name = archive_download_name(user_id, filename_from, filename_to)
+        name = archive_download_name(user_id, filename_from, filename_to, space_id=space.id)
         response = send_file(
             archive,
             mimetype="application/zip",
@@ -162,7 +196,8 @@ def create_app(settings: Settings | None = None, *, start_scheduler: bool = Fals
         if not isinstance(user_id, str):
             return jsonify({"error": "user_id is required"}), 400
         try:
-            result = assessments.create_jobs([user_id], body.get("from"), body.get("to"))
+            space = active_space(body.get("space_id"))
+            result = assessments.create_jobs([user_id], body.get("from"), body.get("to"), space_id=space.id)
         except ValueError as exc:
             return jsonify({"error": str(exc)}), 400
         return jsonify(result), 202
@@ -177,7 +212,8 @@ def create_app(settings: Settings | None = None, *, start_scheduler: bool = Fals
         if not isinstance(user_ids, list):
             return jsonify({"error": "user_ids must be an array"}), 400
         try:
-            result = assessments.create_jobs(user_ids, body.get("from"), body.get("to"))
+            space = active_space(body.get("space_id"))
+            result = assessments.create_jobs(user_ids, body.get("from"), body.get("to"), space_id=space.id)
         except ValueError as exc:
             return jsonify({"error": str(exc)}), 400
         return jsonify(result), 202
@@ -185,12 +221,20 @@ def create_app(settings: Settings | None = None, *, start_scheduler: bool = Fals
     @app.get("/api/v1/assessments/batches")
     @require_auth(settings)
     def assessment_batches():
-        return jsonify(database.list_assessment_batches())
+        try:
+            space = active_space(request.args.get("space"))
+        except ValueError as exc:
+            return jsonify({"error": str(exc)}), 400
+        return jsonify(database.list_assessment_batches(space_id=space.id))
 
     @app.get("/api/v1/assessments")
     @require_auth(settings)
     def assessment_jobs():
-        return jsonify(database.list_assessment_jobs(request.args.get("batch_id")))
+        try:
+            space = active_space(request.args.get("space"))
+        except ValueError as exc:
+            return jsonify({"error": str(exc)}), 400
+        return jsonify(database.list_assessment_jobs(request.args.get("batch_id"), space_id=space.id))
 
     @app.get("/api/v1/assessments/<job_id>")
     @require_auth(settings)
